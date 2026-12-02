@@ -35,16 +35,17 @@ jobs:
           environment-file: environment.yml
           cache-environment: true
 
-      - name: Cache pip (Sprinty 2 i 3)
+      - name: Cache pip (Sprinty 2–4)
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('requirements/preflight-s2.txt', 'requirements/preflight-s3.txt', 'constraints.txt') }}
+          key: pip-${{ runner.os }}-${{ hashFiles('requirements/preflight-s2.txt', 'requirements/preflight-s3.txt', 'requirements/api.txt', 'constraints.txt') }}
 
-      - name: Instalacja zależności Sprintów 2 i 3
+      - name: Instalacja zależności Sprintów 2–4
         run: |
           python -m pip install -r requirements/preflight-s2.txt -c constraints.txt
           python -m pip install -r requirements/preflight-s3.txt -c constraints.txt
+          python -m pip install -r requirements/api.txt -c constraints.txt
           python -m pip check
 
       - name: Instalacja pakietu projektu

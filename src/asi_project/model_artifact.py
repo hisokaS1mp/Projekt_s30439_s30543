@@ -1,6 +1,10 @@
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from asi_project.config import get_contract, load_project_config
 from asi_project.data import load_dataset
@@ -9,6 +13,40 @@ from asi_project.model_package import load_model_package
 WANDB_PROJECT = "online-shoppers"
 ARTIFACT_NAME = "online-shoppers-model"
 PRODUCTION_ALIAS = "production"
+
+
+@dataclass(frozen=True)
+class DownloadedModel:
+    path: Path
+    name: str
+    version: str
+    digest: str
+
+
+@contextmanager
+def download_production_model(
+    *, entity: str, api_key: str | None = None
+) -> Iterator[DownloadedModel]:
+    """Udostępnia pakiet z W&B, dopóki model może potrzebować jego plików."""
+    if os.environ.get("WANDB_MODE") not in (None, "", "online"):
+        raise RuntimeError("Pobranie artefaktu wymaga W&B w trybie online.")
+
+    import wandb
+
+    collection = f"{entity}/{WANDB_PROJECT}/{ARTIFACT_NAME}"
+    with TemporaryDirectory(prefix="asi-production-model-") as root:
+        try:
+            api = wandb.Api(api_key=api_key) if api_key is not None else wandb.Api()
+            artifact = api.artifact(f"{collection}:{PRODUCTION_ALIAS}", type="model")
+            package = artifact.download(root=root, skip_cache=True)
+        except wandb.errors.Error as error:
+            raise RuntimeError(str(error)) from error
+        yield DownloadedModel(
+            path=Path(package),
+            name=f"{collection}:{artifact.version}",
+            version=artifact.version,
+            digest=artifact.digest,
+        )
 
 
 def publish_production_model(package_dir: Path, *, entity: str) -> str:
