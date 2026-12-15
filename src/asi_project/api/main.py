@@ -1,7 +1,12 @@
+import json
+import logging
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from hmac import compare_digest
+from time import perf_counter
 from typing import Annotated, Any
 
 import pandas as pd
@@ -18,6 +23,27 @@ from asi_project.model_artifact import download_production_model
 from asi_project.model_package import load_model_package
 
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+logger = logging.getLogger("asi_project.api")
+if not logger.handlers:
+    _handler = logging.StreamHandler(sys.stdout)
+    _handler.setFormatter(logging.Formatter("%(message)s"))
+    logger.addHandler(_handler)
+logger.setLevel(logging.INFO)
+
+
+def _log_prediction(result: PredictionResponse, persistence: str, latency_ms: float) -> None:
+    log_entry = {
+        "severity": "INFO",
+        "event": "prediction",
+        "timestamp": datetime.now(UTC).isoformat(),
+        "model_version": result.model_version,
+        "persistence": persistence,
+        "label": result.label,
+        "positive_probability": result.positive_probability,
+        "latency_ms": round(latency_ms, 2),
+    }
+    logger.info(json.dumps(log_entry))
 
 
 @dataclass(frozen=True)
@@ -58,7 +84,7 @@ async def require_api_key(
     if supplied_key is None or not compare_digest(supplied_key.encode(), expected_key.encode()):
         raise HTTPException(
             status_code=401,
-            detail="Niepoprawny klucz API.",
+            detail="Invalid API Key.",
             headers={"WWW-Authenticate": "APIKey"},
         )
 
@@ -92,9 +118,10 @@ def healthz(request: Request) -> HealthResponse:
 @app.post(
     "/predict",
     dependencies=[Depends(require_api_key)],
-    responses={401: {"description": "Brak poprawnego klucza API"}},
+    responses={401: {"description": "Invalid API Key"}},
 )
 def predict(payload: PredictionRequest, request: Request) -> PredictionResponse:
+    started_at = perf_counter()
     runtime: Runtime = request.state.runtime
     record = payload.model_dump()
     predictions = predict_rows(
@@ -102,4 +129,10 @@ def predict(payload: PredictionRequest, request: Request) -> PredictionResponse:
     )
     result = PredictionResponse.model_validate(predictions[0])
     runtime.repository.save(record, result)
+
+    _log_prediction(
+        result=result,
+        persistence=runtime.settings.persistence_mode,
+        latency_ms=(perf_counter() - started_at) * 1000,
+    )
     return result
