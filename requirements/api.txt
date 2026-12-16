@@ -1,5 +1,2 @@
-fastapi==0.165.0
-pydantic==2.14.4
-pydantic-settings==2.16.3
-SQLAlchemy==2.0.58
-uvicorn==0.55.0
+# Wspólne wersje zależności API używane lokalnie i w CI.
+-r preflight-s4.txt
