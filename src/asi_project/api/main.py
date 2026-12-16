@@ -84,7 +84,7 @@ async def require_api_key(
     if supplied_key is None or not compare_digest(supplied_key.encode(), expected_key.encode()):
         raise HTTPException(
             status_code=401,
-            detail="Invalid API Key.",
+            detail="Niepoprawny klucz API.",
             headers={"WWW-Authenticate": "APIKey"},
         )
 
@@ -118,7 +118,7 @@ def healthz(request: Request) -> HealthResponse:
 @app.post(
     "/predict",
     dependencies=[Depends(require_api_key)],
-    responses={401: {"description": "Invalid API Key"}},
+    responses={401: {"description": "Brak poprawnego klucza API"}},
 )
 def predict(payload: PredictionRequest, request: Request) -> PredictionResponse:
     started_at = perf_counter()
@@ -129,7 +129,6 @@ def predict(payload: PredictionRequest, request: Request) -> PredictionResponse:
     )
     result = PredictionResponse.model_validate(predictions[0])
     runtime.repository.save(record, result)
-
     _log_prediction(
         result=result,
         persistence=runtime.settings.persistence_mode,

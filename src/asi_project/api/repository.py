@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Protocol
 
 from sqlalchemy import JSON, DateTime, Engine, create_engine, make_url
@@ -57,12 +58,18 @@ def open_repository(mode: PersistenceMode, database_url: str) -> Iterator[Predic
         return
 
     url = make_url(database_url)
-    if url.get_backend_name() == "sqlite" and (
-        url.database in (None, "", ":memory:") or url.query.get("mode") == "memory"
-    ):
-        raise ValueError("Tryb sql wymaga adresu pliku SQLite w DATABASE_URL.")
+    connect_args = {}
+    if url.get_backend_name() == "sqlite":
+        database = url.database
+        if not database or database == ":memory:" or url.query.get("mode") == "memory":
+            raise ValueError("Tryb sql wymaga adresu pliku SQLite w DATABASE_URL.")
 
-    engine = create_engine(url)
+        # Adres file: jest interpretowany przez SQLite, a nie przez pathlib.
+        if not database.startswith("file:"):
+            Path(database).parent.mkdir(parents=True, exist_ok=True)
+        connect_args["check_same_thread"] = False
+
+    engine = create_engine(url, connect_args=connect_args)
     try:
         Base.metadata.create_all(engine)
         yield SqlPredictionRepository(engine)
