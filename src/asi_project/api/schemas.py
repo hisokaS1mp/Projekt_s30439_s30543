@@ -27,12 +27,12 @@ class PredictionRequest(BaseModel):
     BounceRates: Probability
     ExitRates: Probability
     SpecialDay: Probability
-    Month: str
+    Month: str = Field(min_length=1)
     OperatingSystems: CategoryCode
     Browser: CategoryCode
     Region: CategoryCode
     TrafficType: CategoryCode
-    VisitorType: str
+    VisitorType: str = Field(min_length=1)
     Weekend: bool
 
 
