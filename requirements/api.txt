@@ -1,0 +1,2 @@
+# Wspólne wersje zależności API używane lokalnie i w CI.
+-r preflight-s4.txt
